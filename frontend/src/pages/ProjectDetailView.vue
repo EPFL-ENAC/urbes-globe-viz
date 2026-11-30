@@ -4,6 +4,13 @@ import ProjectMap from "@/components/features/ProjectMap.vue";
 import DaveFlowsMap from "@/components/features/DaveFlowsMap.vue";
 import CogRasterMap from "@/components/features/CogRasterMap.vue";
 import MapLegend from "@/components/features/MapLegend.vue";
+import CogColorScaleSelector from "@/components/common/CogColorScaleSelector.vue";
+import {
+  findColorScaleRegion,
+  resolveColorScaleRange,
+  makeColorScaleLegend,
+} from "@/utils/cogColorScale";
+import type { CogMapView, ColorScaleMode, ColorScaleRange } from "@/utils/cogColorScale";
 import TimeSlider from "@/components/common/TimeSlider.vue";
 import VariableSelector from "@/components/common/VariableSelector.vue";
 import { allProjects, projectsGeoJSON } from "@/config/projects";
@@ -50,6 +57,9 @@ const projectConfig = computed(() =>
 );
 
 const subVizList = computed(() => projectConfig.value?.subViz);
+const overviewOnly = computed(
+  () => projectConfig.value?.subVizLayout === "overview-only",
+);
 
 // Screenshot runs may target a specific sub-viz via `?viz=<id>` so the landing
 // page billboard shows e.g. mobility flows instead of the default bars.
@@ -145,7 +155,7 @@ const activeCogVariable = computed(() => {
 });
 
 // When cogVariables is present, the selected variable overrides cogRaster and legend
-const activeCogRaster = computed(() => {
+const baseCogRaster = computed(() => {
   if (activeCogVariable.value) return activeCogVariable.value.cogRaster;
   if (subVizList.value) {
     return (
@@ -159,13 +169,55 @@ const activeCogRaster = computed(() => {
 // Legend and time control do NOT fall back to the project level when subViz
 // is present - a top-level config (kept there for ProjectMap/mapLayers) would
 // otherwise leak onto sibling sub-vizzes that use a different renderer.
-const activeLegend = computed(() => {
+const baseLegend = computed(() => {
   if (activeCogVariable.value?.legend) return activeCogVariable.value.legend;
   if (subVizList.value) {
     return subVizList.value[activeSubVizIndex.value]?.legend;
   }
   return projectConfig.value?.legend;
 });
+
+// Opt-in: keep the original renderer and legend untouched for other projects.
+const colorScaleControl = computed(() =>
+  !isPreviewMode && activeRenderer.value === "deckgl-cog" && baseCogRaster.value
+    ? projectConfig.value?.cogColorScaleControl
+    : undefined,
+);
+const colorScaleMode = ref<ColorScaleMode>("global");
+const customColorRange = ref<ColorScaleRange | null>(null);
+const cogMapView = ref<CogMapView | null>(null);
+const localColorRegion = computed(() =>
+  findColorScaleRegion(colorScaleControl.value, cogMapView.value),
+);
+const effectiveColorRange = computed(() => {
+  const globalRange = baseCogRaster.value?.colorScaleValueRange;
+  if (!globalRange) return undefined;
+  if (!colorScaleControl.value) return globalRange;
+  return resolveColorScaleRange(
+    globalRange, colorScaleMode.value, localColorRegion.value, customColorRange.value,
+  );
+});
+const activeCogRaster = computed(() => {
+  const raster = baseCogRaster.value;
+  if (!raster || !colorScaleControl.value || !effectiveColorRange.value) return raster;
+  return { ...raster, colorScaleValueRange: effectiveColorRange.value };
+});
+const activeLegend = computed(() => {
+  if (!colorScaleControl.value || !activeCogRaster.value || !effectiveColorRange.value) {
+    return baseLegend.value;
+  }
+  return makeColorScaleLegend(
+    baseLegend.value, activeCogRaster.value.colorScale, effectiveColorRange.value,
+    colorScaleControl.value.unit ?? baseLegend.value?.gradient?.unit ?? projectConfig.value?.unit,
+  );
+});
+
+function selectColorScaleMode(mode: ColorScaleMode) {
+  if (mode === "custom" && !customColorRange.value && effectiveColorRange.value) {
+    customColorRange.value = [...effectiveColorRange.value];
+  }
+  colorScaleMode.value = mode;
+}
 
 const activeTimeControl = computed(() => {
   if (subVizList.value) {
@@ -238,7 +290,7 @@ const hubSections = computed<HubSection[]>(() => {
     viz: null,
   };
   const list = subVizList.value;
-  if (!list) return [overview];
+  if (!list || overviewOnly.value) return [overview];
   const rest: HubSection[] = list.map((viz) => {
     const [first, ...others] = viz.title.split(" - ");
     return others.length
@@ -324,6 +376,7 @@ function observeHubContents() {
 }
 
 function onHubScroll() {
+  if (overviewOnly.value) return;
   const root = scrollRoot.value;
   if (!root) return;
   const st = root.scrollTop;
@@ -340,6 +393,7 @@ function onHubScroll() {
 // Section 0 (overview) doesn't drive the map — it just introduces the
 // project over whatever camera the first domain already set.
 watch(hubActiveIndex, (i) => {
+  if (overviewOnly.value) return;
   activeSubVizIndex.value = Math.max(0, i - 1);
 });
 
@@ -371,6 +425,7 @@ onBeforeUnmount(() => {
 
 // hubIndex 0 is the overview; hubIndex i>=1 is subVizList[i-1].
 function scrollToHub(i: number) {
+  if (overviewOnly.value) return;
   activeSubVizIndex.value = Math.max(0, i - 1);
   const el = scrollRoot.value;
   if (!el || hubContentOffsets[i] === undefined) return;
@@ -382,6 +437,10 @@ function scrollToHub(i: number) {
 }
 
 function scrollToSubViz(i: number) {
+  if (overviewOnly.value) {
+    activeSubVizIndex.value = i;
+    return;
+  }
   scrollToHub(i + 1);
 }
 
@@ -578,6 +637,8 @@ const activeSubVizTitle = computed(() => {
         :zoom="activeZoom"
         :pitch="activePitch"
         :arrows-url="activeCogVariable?.arrows?.url"
+        :location-markers="projectConfig?.cogLocationMarkers"
+        @view-change="cogMapView = $event"
       />
       <ProjectMap
         v-else-if="project"
@@ -629,8 +690,19 @@ const activeSubVizTitle = computed(() => {
             :class="{ 'map-chip-list--row': !drawerOpen }"
           />
         </div>
+        <div v-if="colorScaleControl && effectiveColorRange" class="color-scale-group">
+          <CogColorScaleSelector
+            :mode="colorScaleMode"
+            :range="effectiveColorRange"
+            :region-label="localColorRegion?.label"
+            :unit="colorScaleControl.unit ?? baseLegend?.gradient?.unit ?? projectConfig?.unit"
+            @update:mode="selectColorScaleMode"
+            @apply="customColorRange = $event"
+          />
+          <MapLegend v-if="activeLegend" :legend="activeLegend" class="legend-wrap" />
+        </div>
         <MapLegend
-          v-if="activeLegend"
+          v-else-if="activeLegend"
           :legend="activeLegend"
           class="legend-wrap"
         />
@@ -702,7 +774,7 @@ const activeSubVizTitle = computed(() => {
       </div>
 
       <div class="sheet-content">
-        <template v-if="subVizList">
+        <template v-if="subVizList && !overviewOnly">
           <h2 class="text-h5 text-weight-light q-mb-sm">
             {{ activeSubVizTitle }}
           </h2>
@@ -1062,6 +1134,23 @@ const activeSubVizTitle = computed(() => {
   align-self: flex-end;
   min-width: 140px;
   max-width: 260px;
+}
+
+.color-scale-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  flex-shrink: 0;
+  max-width: 220px;
+}
+
+.color-scale-group .legend-wrap {
+  align-self: stretch;
+}
+
+@media (max-width: 1023px) {
+  .color-scale-group { max-width: 170px; }
 }
 
 .legend-wrap {

@@ -44,7 +44,7 @@ defineProps<{ legend: ProjectLegend }>();
       <div
         class="gradient-bar"
         :style="{
-          background: `linear-gradient(to bottom, ${legend.gradient.stops.map((s) => s.color).join(', ')})`,
+          background: `linear-gradient(to bottom, ${(legend.gradient.colors ?? legend.gradient.stops.map((s) => s.color)).join(', ')})`,
         }"
       />
       <div class="gradient-labels">
