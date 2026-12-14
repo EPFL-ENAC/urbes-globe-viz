@@ -64,8 +64,8 @@ export interface SubViz {
   //   - markdown:    "Swiss _building_ footprints - see [source](url)"
   //   - raw HTML:    "<p>Swiss <em>building</em> footprints</p>"
   // For visual coherency across descriptions, stick to normal / italic / links
-  // and avoid bold. Descriptions live in committed TS files under PR review,
-  // so no runtime sanitization is applied.
+  // and avoid bold. renderDescription sanitizes the output with DOMPurify, so
+  // scripts, event handlers and javascript: links are removed.
   description: string;
   // Escape hatch for charts or other interactive content. When set, overrides
   // `description` at render time. Point at a .vue SFC with a dynamic import,
@@ -97,8 +97,8 @@ export interface ProjectConfig {
   //   - markdown:    "Swiss _building_ footprints - see [source](url)"
   //   - raw HTML:    "<p>Swiss <em>building</em> footprints</p>"
   // For visual coherency across descriptions, stick to normal / italic / links
-  // and avoid bold. Descriptions live in committed TS files under PR review,
-  // so no runtime sanitization is applied.
+  // and avoid bold. renderDescription sanitizes the output with DOMPurify, so
+  // scripts, event handlers and javascript: links are removed.
   description: string;
   // Escape hatch for charts or other interactive content. When set, overrides
   // `description` at render time. Point at a .vue SFC with a dynamic import,

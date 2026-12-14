@@ -1,4 +1,4 @@
-.PHONY: help install dev lint format clean uninstall download-geodata upload-geodata previews
+.PHONY: help install dev lint format clean uninstall download-geodata upload-geodata previews serve-prod
 
 GEODATA_URL := https://urbes-viz.epfl.ch/geodata
 GEODATA_DIR := frontend/public/geodata
@@ -15,6 +15,7 @@ help:
 	@echo "Available commands:"
 	@echo "  install          Install dependencies and set up git hooks"
 	@echo "  dev              Start frontend dev server (http://localhost:5173)"
+	@echo "  serve-prod       Build the prod image and run it with nginx.conf (port FRONTEND_PORT, else 8080)"
 	@echo "  lint             Check formatting with Prettier"
 	@echo "  format           Auto-format all files with Prettier"
 	@echo "  clean            Remove node_modules and lock files"
@@ -34,6 +35,11 @@ install:
 
 dev:
 	cd frontend && npm run dev
+
+# The Vite dev server does not read nginx.conf. Use this to test the headers.
+serve-prod:
+	docker build -t urbes-globe-viz-frontend:local frontend
+	docker run --rm --init -p 127.0.0.1:$(or $(FRONTEND_PORT),8080):80 urbes-globe-viz-frontend:local
 
 lint:
 	npx prettier --check .
