@@ -1,3 +1,4 @@
+import DOMPurify from "dompurify";
 import MarkdownIt from "markdown-it";
 
 // Shared markdown-it instance used to render project/subViz descriptions.
@@ -12,8 +13,8 @@ const md = new MarkdownIt({
 });
 
 // Force every generated link (markdown syntax + autolinked URLs) to open in a
-// new tab. Raw inline-HTML <a> tags in descriptions are passed through verbatim,
-// so those carry their own target attribute.
+// new tab. This rule does not see raw inline-HTML <a> tags, so those carry their
+// own target attribute.
 const defaultLinkOpen =
   md.renderer.rules.link_open ||
   ((tokens, idx, options, _env, self) =>
@@ -27,10 +28,21 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
   return defaultLinkOpen(tokens, idx, options, env, self);
 };
 
-// Descriptions live in committed TS files reviewed via PR, so no runtime
-// sanitization is applied. If descriptions ever come from user input, pipe
-// the output through a sanitizer (e.g. DOMPurify) before returning.
+// Own DOMPurify instance, so the hook below stays local to descriptions.
+const purify = DOMPurify(window);
+
+// A raw HTML link can set target without rel. Force rel on every link that opens
+// a new tab, so the opened page gets no access to window.opener.
+purify.addHook("afterSanitizeAttributes", (node) => {
+  if (node.nodeName === "A" && node.hasAttribute("target")) {
+    node.setAttribute("rel", "noopener noreferrer");
+  }
+});
+
+// The output goes into v-html, so it is sanitized here: scripts, event handlers
+// and javascript: links are removed, normal inline HTML is kept.
+// DOMPurify removes `target` by default, so we allow it for the links.
 export function renderDescription(src: string | undefined): string {
   if (!src) return "";
-  return md.render(src);
+  return purify.sanitize(md.render(src), { ADD_ATTR: ["target"] });
 }
