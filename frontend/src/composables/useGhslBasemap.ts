@@ -202,7 +202,7 @@ export function useGhslBasemap(
    * `camera` and run `Map.prototype.coveringTiles` on it with the options the
    * source's TileManager uses. This touches internals (`transform.clone()` and
    * the setters, and `coveringTiles` only reading `this.transform`), checked
-   * on MapLibre 5.16. If they change, the catch below skips the prefetch and
+   * on MapLibre 5.24. If they change, the catch below skips the prefetch and
    * the map loads its tiles as before.
    */
   function prefetchView(camera: PrefetchCamera): () => void {
