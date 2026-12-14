@@ -8,12 +8,17 @@ COPY tsconfig*.json ./
 COPY index.html ./
 COPY public ./public
 COPY src ./src
+COPY nginx.conf ./
+COPY scripts/check-csp-hash.mjs ./scripts/
 
 # Install dependencies
 RUN npm ci
 
 # Build the application
 RUN npm run build
+
+# Stop here if the CSP in nginx.conf blocks the inline script of index.html
+RUN npm run check:csp
 
 FROM nginx:stable-alpine AS production-stage
 
