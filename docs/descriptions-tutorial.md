@@ -31,9 +31,9 @@ the same field accepts plain prose, Markdown syntax, or raw HTML. For
 something richer (a chart, an SVG diagram), you can override `description`
 with a `descriptionComponent`.
 
-> **Security**: descriptions live in committed TS files reviewed via pull
-> request, so no runtime sanitization is applied. Do not pipe
-> user-submitted content through this field.
+> **Security**: `renderDescription` sanitizes the output with DOMPurify.
+> Scripts, event handlers (`onclick`, `onerror`...) and `javascript:` links are
+> removed. Normal inline HTML is kept.
 
 ---
 

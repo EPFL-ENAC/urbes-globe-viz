@@ -26,7 +26,7 @@ export const myProjectConfig: ProjectConfig = {
   title: "My Project Title",
   // `description` is rendered as Markdown with inline HTML allowed, so you can
   // mix plain prose, markdown syntax, and raw HTML in the same field.
-  // Descriptions live in committed TS (PR-reviewed); no runtime sanitization.
+  // The output is sanitized with DOMPurify (no scripts, no event handlers).
   description: "One or two sentences describing what this dataset shows.",
   //
   // MARKDOWN variant (see wrf.ts for a worked example):
