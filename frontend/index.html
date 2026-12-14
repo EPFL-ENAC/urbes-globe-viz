@@ -20,7 +20,9 @@
     />
     <title>URBES - Laboratory of Urban and Environmental Systems</title>
     <!-- Set the theme before first paint, same rule as stores/theme.ts
-         (stored choice, else OS setting). Avoids a light flash in dark mode. -->
+         (stored choice, else OS setting). Avoids a light flash in dark mode.
+         If you change this script, change its hash in the CSP of nginx.conf:
+         `npm run build && npm run check:csp` prints it. -->
     <script>
       try {
         var t = localStorage.getItem("urbes:theme");
