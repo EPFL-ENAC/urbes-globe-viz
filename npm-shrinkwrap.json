@@ -1,11 +1,11 @@
 {
   "name": "chore-deps-followup",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "lockfileVersion": 2,
   "requires": true,
   "packages": {
     "": {
-      "version": "1.4.0",
+      "version": "1.4.1",
       "dependencies": {
         "prettier": "^3.5.3"
       },

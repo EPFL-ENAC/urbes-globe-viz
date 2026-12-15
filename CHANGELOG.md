@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/EPFL-ENAC/urbes-globe-viz/compare/v1.4.0...v1.4.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **docker:** pass the Trivy scan, run as a user that is not root ([#69](https://github.com/EPFL-ENAC/urbes-globe-viz/issues/69)) ([19ea951](https://github.com/EPFL-ENAC/urbes-globe-viz/commit/19ea951460e2cc09597710f5c3030ade754f6b77))
+
 ## [1.4.0](https://github.com/EPFL-ENAC/urbes-globe-viz/compare/v1.3.1...v1.4.0) (2026-12-14)
 
 
