@@ -39,7 +39,7 @@ dev:
 # The Vite dev server does not read nginx.conf. Use this to test the headers.
 serve-prod:
 	docker build -t urbes-globe-viz-frontend:local frontend
-	docker run --rm --init -p 127.0.0.1:$(or $(FRONTEND_PORT),8080):80 urbes-globe-viz-frontend:local
+	docker run --rm --init -p 127.0.0.1:$(or $(FRONTEND_PORT),8080):8080 urbes-globe-viz-frontend:local
 
 lint:
 	npx prettier --check .
