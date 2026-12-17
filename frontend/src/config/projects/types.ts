@@ -13,6 +13,8 @@ export interface LegendItem {
 export interface LegendGradient {
   stops: Array<{ value: string | number; color: string }>;
   unit?: string;
+  // Optional dense ramp, high-to-low; stops remain the labelled ticks.
+  colors?: string[];
 }
 
 export interface ProjectLegend {
@@ -32,6 +34,38 @@ export interface TimeControlConfig {
   autoplayIntervalMs?: number;
   label?: string;
   displayFormat?: "hour" | "number";
+}
+
+export interface CogColorScaleRegion {
+  id: string;
+  label: string;
+  // Geographic extent [west, south, east, north], in degrees.
+  bounds: [number, number, number, number];
+  range: [number, number];
+}
+
+// Opt-in for COG projects whose variables use compatible physical units.
+// Region ranges must be precomputed and stable across time and scenarios.
+export interface CogColorScaleControlConfig {
+  regions: CogColorScaleRegion[];
+  localMinZoom?: number;
+  // Optional legend unit override (defaults to the existing gradient unit).
+  unit?: string;
+}
+
+// Optional, project-wide location indicators for geographically scattered COGs.
+export interface CogLocationMarker {
+  id: string;
+  label: string;
+  coordinates: [number, number]; // [longitude, latitude]
+}
+
+export interface CogLocationMarkersConfig {
+  locations: CogLocationMarker[];
+  // Hide indicators at and above this map zoom (default: 8).
+  hideAtZoom?: number;
+  // Zoom to this level when an indicator is clicked (default: 10).
+  targetZoom?: number;
 }
 
 export interface CogRasterConfig {
@@ -137,6 +171,12 @@ export interface ProjectConfig {
   // When present, the variable selector overrides cogRaster and legend.
   cogVariables?: CogVariableConfig[];
 
+  // Optional dynamic colour-range controls for COG detail views.
+  cogColorScaleControl?: CogColorScaleControlConfig;
+
+  // Optional clickable location indicators for COG detail maps.
+  cogLocationMarkers?: CogLocationMarkersConfig;
+
   // Optional map legend overlay — shown bottom-left of the map.
   legend?: ProjectLegend;
 
@@ -148,4 +188,8 @@ export interface ProjectConfig {
   // If present, ProjectDetailView renders one section per sub-viz.
   // Top-level source/layer/renderer are still used for globe preview.
   subViz?: SubViz[];
+
+  // Keep the project overview only; sub-viz selection stays in the map controls.
+  // Omit to retain the default scrollytelling layout.
+  subVizLayout?: "overview-only";
 }

@@ -10,7 +10,10 @@ import { geodataBaseUrl as baseUrl } from "@/config/geodata";
 import GhslBasemap from "@/components/features/GhslBasemap.vue";
 import { useFlightPrefetch } from "@/composables/useGhslBasemap";
 import { isPreviewMode } from "@/utils/previewMode";
-import type { CogRasterConfig } from "@/config/projects/types";
+import type {
+  CogRasterConfig,
+  CogLocationMarkersConfig,
+} from "@/config/projects/types";
 
 const props = defineProps<{
   projectId: string;
@@ -21,6 +24,11 @@ const props = defineProps<{
   pitch?: number;
   // Optional JSON of arrows drawn on top of the raster (e.g. wind direction).
   arrowsUrl?: string;
+  locationMarkers?: CogLocationMarkersConfig;
+}>();
+
+const emit = defineEmits<{
+  "view-change": [view: { center: [number, number]; zoom: number }];
 }>();
 
 const mapContainer = ref<HTMLDivElement | null>(null);
@@ -31,6 +39,47 @@ const isLoading = ref(true);
 let map: maplibregl.Map | null = null;
 let deckOverlay: MapboxOverlay | null = null;
 let unsubscribeBasemapSync: (() => void) | null = null;
+let locationMarkers: maplibregl.Marker[] = [];
+
+function clearLocationMarkers() {
+  for (const marker of locationMarkers) marker.remove();
+  locationMarkers = [];
+}
+
+function updateLocationMarkerVisibility() {
+  if (!map) return;
+  const visible = map.getZoom() < (props.locationMarkers?.hideAtZoom ?? 8);
+  for (const marker of locationMarkers) marker.getElement().hidden = !visible;
+}
+
+function rebuildLocationMarkers() {
+  clearLocationMarkers();
+  if (!map || isPreviewMode || !props.locationMarkers) return;
+  for (const location of props.locationMarkers.locations) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "cog-location-marker";
+    button.title = `Zoom to ${location.label}`;
+    button.setAttribute("aria-label", button.title);
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (!map) return;
+      flight.flyTo(map, {
+        center: location.coordinates,
+        zoom: props.locationMarkers?.targetZoom ?? 10,
+        duration: 1200,
+      });
+    });
+    locationMarkers.push(
+      new maplibregl.Marker({ element: button, anchor: "center" })
+        .setLngLat(location.coordinates)
+        .addTo(map),
+    );
+  }
+  updateLocationMarkerVisibility();
+}
+
+watch(() => props.locationMarkers, rebuildLocationMarkers, { deep: true });
 
 const initialCenter: [number, number] = props.center ?? [6.5, 46.5];
 const initialZoom = props.zoom ?? 8;
@@ -109,9 +158,14 @@ function makeArrowLayer(file: ArrowsFile) {
 }
 
 function makeLayers() {
+  // CogBitmapLayer can retain already-coloured tiles when only its nested
+  // colour range changes. Give the raster a new identity on a range change
+  // to invalidate that state, without remounting the map or changing its camera.
+  // Use numeric values, not array identity, so identical ranges reuse the layer.
+  const rangeKey = props.cogRaster.colorScaleValueRange?.join(":") ?? "default";
   return [
     new CogBitmapLayer({
-      id: `${props.projectId}-cog-${cogUrl.value}`,
+      id: `${props.projectId}-cog-${cogUrl.value}-range-${rangeKey}`,
       rasterData: cogUrl.value,
       bounds: null,
       isTiled: true,
@@ -181,6 +235,20 @@ onMounted(() => {
     map.addControl(new maplibregl.NavigationControl(), "top-left");
   }
 
+  // Report the settled camera, not every animation frame. No raster reads
+  // are needed to select a precomputed local colour range.
+  const reportView = () => {
+    if (map) {
+      emit("view-change", {
+        center: map.getCenter().toArray() as [number, number],
+        zoom: map.getZoom(),
+      });
+    }
+  };
+  map.on("moveend", reportView);
+  map.on("zoom", updateLocationMarkerVisibility);
+  reportView();
+
   map.on("load", () => {
     isLoading.value = false;
 
@@ -189,6 +257,7 @@ onMounted(() => {
       layers: makeLayers(),
     });
     map!.addControl(deckOverlay as unknown as maplibregl.IControl);
+    rebuildLocationMarkers();
 
     // Build-time screenshot: signal once maplibre has settled. The deck.gl COG
     // tiles load via HTTP range requests afterwards; the capture script waits
@@ -225,6 +294,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  clearLocationMarkers();
+  map?.off("zoom", updateLocationMarkerVisibility);
   if (unsubscribeBasemapSync) {
     unsubscribeBasemapSync();
     unsubscribeBasemapSync = null;
@@ -266,6 +337,31 @@ onUnmounted(() => {
   height: 100%;
   position: relative;
   z-index: 1;
+}
+
+/* MapLibre appends marker DOM elements outside Vue's template scope. */
+.project-map :deep(.cog-location-marker) {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: #146e8b;
+  box-shadow: 0 0 0 1px #17475b, 0 1px 5px #0006;
+  cursor: pointer;
+  z-index: 3;
+}
+
+.project-map :deep(.cog-location-marker:hover),
+.project-map :deep(.cog-location-marker:focus-visible) {
+  background: #e76f51;
+  outline: 2px solid #17475b;
+  outline-offset: 2px;
+  z-index: 4;
+}
+
+.project-map :deep(.cog-location-marker[hidden]) {
+  display: none;
 }
 
 .loading-overlay {
